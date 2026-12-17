@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>웹캠 스쿼트 카운터</title>
+    <link>https://shgiants.github.io/</link>
+    <description>웹캠으로 스쿼트 횟수와 앉은 깊이를 확인하는 무료 웹 도구와 홈트 가이드</description>
+    <language>ko</language>
+    <lastBuildDate>Thu, 17 Dec 2026 09:00:00 +0900</lastBuildDate>
+    <atom:link href="https://shgiants.github.io/rss.xml" rel="self" type="application/rss+xml"/>
+    <item>
+      <title>스쿼트 횟수 자동 세기 | 웹캠 스쿼트 카운터, 앱 설치 없음</title>
+      <link>https://shgiants.github.io/</link>
+      <guid>https://shgiants.github.io/</guid>
+      <description>웹캠이나 휴대폰 카메라로 스쿼트 횟수와 앉은 깊이를 알려 주는 무료 웹 도구. 설치·가입 없이 쓰고, 영상은 기기 밖으로 나가지 않습니다.</description>
+      <pubDate>Thu, 17 Dec 2026 09:00:00 +0900</pubDate>
+    </item>
+    <item>
+      <title>소개 | 웹캠 스쿼트 카운터</title>
+      <link>https://shgiants.github.io/about/</link>
+      <guid>https://shgiants.github.io/about/</guid>
+      <description>카메라 한 대로 관절 각도를 정확히 재는 3D 동작 인식 엔진의 첫 데모입니다. 광학식 모션캡처로 정확도를 검증하며 개발하고 있습니다.</description>
+      <pubDate>Thu, 17 Dec 2026 09:00:00 +0900</pubDate>
+    </item>
+    <item>
+      <title>런지 자세 체크리스트 6가지 | 스플릿 스쿼트·무릎 방향·보폭</title>
+      <link>https://shgiants.github.io/lunge-form/</link>
+      <guid>https://shgiants.github.io/lunge-form/</guid>
+      <description>런지와 스플릿 스쿼트를 혼자 할 때 확인할 6가지. 보폭, 앞무릎 방향, 상체, 체중과 흔한 실수 고치는 법을 정리했습니다.</description>
+      <pubDate>Thu, 17 Dec 2026 09:00:00 +0900</pubDate>
+    </item>
+    <item>
+      <title>홈트 루틴 추천: 초보 하체 10분 | 매트 하나로 층간소음 걱정 없이</title>
+      <link>https://shgiants.github.io/home-workout/</link>
+      <guid>https://shgiants.github.io/home-workout/</guid>
+      <description>초보에게 추천하는 하체 홈트 루틴. 스쿼트·런지·힙 힌지로 10분, 매트 하나로 뛰지 않고 해서 층간소음 걱정이 적습니다.</description>
+      <pubDate>Thu, 17 Dec 2026 09:00:00 +0900</pubDate>
+    </item>
+    <item>
+      <title>스쿼트 자세 체크리스트 7가지 | 무릎 각도·깊이 기준</title>
+      <link>https://shgiants.github.io/squat-form/</link>
+      <guid>https://shgiants.github.io/squat-form/</guid>
+      <description>혼자 스쿼트할 때 확인할 자세 7가지와 깊이별 무릎 각도. 허벅지가 평행일 때 몇 도인지, 무릎이 발끝을 넘어도 되는지 정리했습니다.</description>
+      <pubDate>Mon, 14 Dec 2026 09:00:00 +0900</pubDate>
+    </item>
+  </channel>
+</rss>

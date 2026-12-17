@@ -142,3 +142,7 @@ th { color: var(--ink); background: var(--surface-2); }
   .count-badge .n { font-size: 36px; }
   .stage { aspect-ratio: 3 / 4; }
 }
+
+figure { margin: 16px 0 20px; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius); background: #FFFFFF; }
+figcaption { font-size: 14px; color: var(--muted); margin-top: 8px; }

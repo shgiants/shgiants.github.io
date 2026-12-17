@@ -1,20 +1,11 @@
-// 웹캠 스쿼트 카운터 v1
+// 웹캠 스쿼트 카운터 (v2: 계산 로직을 motion-engine.js로 분리)
 // 영상은 브라우저 안에서만 처리하고 어디에도 보내거나 저장하지 않는다.
 // 자세 추정은 Google MediaPipe Pose Landmarker(lite)를 쓴다.
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+import { BONES, JOINTS, createSquatCounter, fromMediaPipe } from "./motion-engine.js";
 
 const WASM_PATH = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
 const MODEL_PATH = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
-
-// MediaPipe 관절 번호
-const L = { shoulder: 11, hip: 23, knee: 25, ankle: 27 };
-const R = { shoulder: 12, hip: 24, knee: 26, ankle: 28 };
-const BONES = [[11, 12], [11, 23], [12, 24], [23, 24], [11, 13], [13, 15], [12, 14], [14, 16], [23, 25], [25, 27], [24, 26], [26, 28], [27, 31], [28, 32]];
-
-const STAND_DEG = 160;   // 이보다 펴지면 선 자세
-const DOWN_DEG = 140;    // 이보다 굽으면 앉기 시작
-const JUMP_DEG = 45;     // 한 프레임에 이만큼 바뀌면 튄 프레임으로 본다
-const MIN_VIS = 0.5;     // 관절이 보인다고 볼 최소 가시성
 
 const $ = (id) => document.getElementById(id);
 const ui = {
@@ -23,47 +14,22 @@ const ui = {
   count: $("count"), knee: $("knee"), depth: $("depth"), partial: $("partial"), glitch: $("glitch"),
   feedback: $("feedback"), status: $("status"),
 };
+const MIN_VIS = 0.5;     // 관절이 보인다고 볼 최소 가시성 (그리기용)
+const LEG_JOINTS = [JOINTS.leftHip, JOINTS.leftKnee, JOINTS.leftAnkle, JOINTS.rightHip, JOINTS.rightKnee, JOINTS.rightAnkle];
 
 let landmarker = null;
 let stream = null;
 let running = false;
 let lastVideoTime = -1;
 
-const s = {
-  count: 0, partial: 0, glitches: 0, jumpRun: 0,
-  phase: "up", minKnee: 180, knee: null,
-};
+// 횟수 세기·각도 계산은 motion-engine.js가 한다 (앱 회사용 SDK와 같은 API).
+const counter = createSquatCounter({ targetDeg: Number(ui.target.value), minVisibility: MIN_VIS });
+ui.target.onchange = () => counter.setTarget(Number(ui.target.value));
 
 function setStatus(text) { ui.status.textContent = text; }
 function setFeedback(text, kind = "") {
   ui.feedback.textContent = text;
   ui.feedback.className = "feedback" + (kind ? " " + kind : "");
-}
-
-function angle3(a, b, c) {
-  const v1 = [a.x - b.x, a.y - b.y, a.z - b.z];
-  const v2 = [c.x - b.x, c.y - b.y, c.z - b.z];
-  const dot = v1[0] * v2[0] + v1[1] * v2[1] + v1[2] * v2[2];
-  const n = Math.hypot(...v1) * Math.hypot(...v2);
-  if (!n) return null;
-  return (Math.acos(Math.max(-1, Math.min(1, dot / n))) * 180) / Math.PI;
-}
-
-function sideVisible(lm, side) {
-  return [side.hip, side.knee, side.ankle].every((i) => (lm[i].visibility ?? 0) >= MIN_VIS);
-}
-
-// 보이는 쪽 다리의 무릎 각도(3D). 양쪽이 다 보이면 평균.
-function kneeAngle(lm2d, lm3d) {
-  const vals = [];
-  for (const side of [L, R]) {
-    if (sideVisible(lm2d, side)) {
-      const a = angle3(lm3d[side.hip], lm3d[side.knee], lm3d[side.ankle]);
-      if (a !== null) vals.push(a);
-    }
-  }
-  if (!vals.length) return null;
-  return vals.reduce((p, q) => p + q, 0) / vals.length;
 }
 
 function say(text) {
@@ -75,49 +41,29 @@ function say(text) {
 }
 
 function render() {
-  ui.count.textContent = s.count;
-  ui.knee.textContent = s.knee === null ? "–" : `${Math.round(s.knee)}°`;
-  ui.partial.textContent = `${s.partial}회`;
-  ui.glitch.textContent = `${s.glitches}프레임`;
+  const st = counter.state;
+  ui.count.textContent = st.reps;
+  ui.knee.textContent = st.angleDeg === null ? "–" : `${Math.round(st.angleDeg)}°`;
+  ui.depth.textContent = st.depthDeg === null ? "–" : `${Math.round(st.depthDeg)}°`;
+  ui.partial.textContent = `${st.partialReps}회`;
+  ui.glitch.textContent = `${st.rejectedFrames}프레임`;
 }
 
-function update(raw) {
-  if (raw === null) {
-    s.knee = null;
-    setFeedback("머리부터 발끝까지 화면에 보이게 서 주세요.", "warn");
-    return;
-  }
-  // 튀는 프레임 거르기: 직전 값에서 갑자기 크게 바뀌면 버린다.
-  // 몇 프레임 계속 이어지면 실제 움직임으로 보고 받아들인다.
-  if (s.knee !== null && Math.abs(raw - s.knee) > JUMP_DEG && s.jumpRun < 4) {
-    s.jumpRun += 1;
-    s.glitches += 1;
-    return;
-  }
-  s.jumpRun = 0;
-  s.knee = s.knee === null ? raw : s.knee * 0.6 + raw * 0.4;
-
-  const target = Number(ui.target.value);
-  if (s.phase === "up" && s.knee < DOWN_DEG) {
-    s.phase = "down";
-    s.minKnee = s.knee;
-  } else if (s.phase === "down") {
-    s.minKnee = Math.min(s.minKnee, s.knee);
-    ui.depth.textContent = `${Math.round(s.minKnee)}°`;
-    if (s.knee > STAND_DEG) {
-      s.phase = "up";
-      const low = Math.round(s.minKnee);
-      if (s.minKnee <= target) {
-        s.count += 1;
-        setFeedback(`좋아요! ${s.count}회. 가장 깊을 때 무릎 ${low}°`, "good");
-        say(String(s.count));
-      } else {
-        s.partial += 1;
-        setFeedback(`조금 더 앉아 보세요. 가장 깊을 때 ${low}°, 목표는 ${target}° 이하예요.`, "warn");
-      }
+function showEvents(events) {
+  let counted = false;
+  for (const e of events) {
+    if (e.type === "rep") {
+      counted = true;
+      setFeedback(`좋아요! ${e.reps}회. 가장 깊을 때 무릎 ${Math.round(e.minDeg)}°`, "good");
+      say(String(e.reps));
+    } else if (e.type === "partial") {
+      counted = true;
+      setFeedback(`조금 더 앉아 보세요. 가장 깊을 때 ${Math.round(e.minDeg)}°, 목표는 ${e.targetDeg}° 이하예요.`, "warn");
+    } else if (e.type === "lost") {
+      setFeedback("머리부터 발끝까지 화면에 보이게 서 주세요.", "warn");
+    } else if (e.type === "found" && !counted && counter.state.phase === "up") {
+      setFeedback("좋아요, 보여요. 스쿼트를 시작하세요.");
     }
-  } else if (s.phase === "up" && ui.feedback.classList.contains("warn") && ui.feedback.textContent.startsWith("머리부터")) {
-    setFeedback("좋아요, 보여요. 스쿼트를 시작하세요.");
   }
 }
 
@@ -136,7 +82,7 @@ function draw(lm2d) {
     g.beginPath(); g.moveTo(p.x * w, p.y * h); g.lineTo(q.x * w, q.y * h); g.stroke();
   }
   g.fillStyle = "#FF7A59";
-  for (const i of [L.hip, L.knee, L.ankle, R.hip, R.knee, R.ankle]) {
+  for (const i of LEG_JOINTS) {
     const p = lm2d[i];
     if ((p.visibility ?? 0) < MIN_VIS) continue;
     g.beginPath(); g.arc(p.x * w, p.y * h, Math.max(5, w / 120), 0, Math.PI * 2); g.fill();
@@ -147,11 +93,9 @@ function loop() {
   if (!running) return;
   if (ui.video.readyState >= 2 && ui.video.currentTime !== lastVideoTime) {
     lastVideoTime = ui.video.currentTime;
-    const res = landmarker.detectForVideo(ui.video, performance.now());
-    const lm2d = res.landmarks && res.landmarks[0];
-    const lm3d = res.worldLandmarks && res.worldLandmarks[0];
-    draw(lm2d);
-    update(lm2d && lm3d ? kneeAngle(lm2d, lm3d) : null);
+    const pose = fromMediaPipe(landmarker.detectForVideo(ui.video, performance.now()));
+    draw(pose && pose.points2d);
+    showEvents(counter.update(pose).events);
     render();
   }
   requestAnimationFrame(loop);
@@ -216,8 +160,7 @@ function stop() {
 }
 
 function reset() {
-  Object.assign(s, { count: 0, partial: 0, glitches: 0, jumpRun: 0, phase: "up", minKnee: 180 });
-  ui.depth.textContent = "–";
+  counter.reset();
   setFeedback(running ? "횟수를 초기화했어요." : "카메라를 켜면 여기에 피드백이 나와요.");
   render();
 }
